@@ -99,8 +99,24 @@ async fn coverage_upload_preserves_the_tested_commit_and_reports_refusals() {
         "packages/b/coverage/lcov.info",
         "--json",
     ];
-    for created in [true, false] {
-        let output = cli_in(&origin, &args, directory.path()).await;
+    let second_report = directory.path().join("packages/b/coverage/lcov.info");
+    let named_args = [
+        "coverage",
+        "upload",
+        "--repository-id",
+        REPOSITORY,
+        "--commit",
+        &sha,
+        "--named-report",
+        "packages/a/coverage/lcov.info",
+        report.to_str().unwrap(),
+        "--named-report",
+        "packages/b/coverage/lcov.info",
+        second_report.to_str().unwrap(),
+        "--json",
+    ];
+    for (upload_args, created) in [(args.as_slice(), true), (named_args.as_slice(), false)] {
+        let output = cli_in(&origin, upload_args, directory.path()).await;
         assert!(
             output.status.success(),
             "{}",
@@ -160,6 +176,16 @@ async fn coverage_upload_rejects_ambiguous_and_oversized_files_before_http() {
     let output = cli("http://127.0.0.1:1", &args).await;
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("report names must be distinct"));
+    let mut named_args = args[..8].to_vec();
+    named_args.extend(["--named-report", "./lcov.info", path]);
+    let output = cli("http://127.0.0.1:1", &named_args).await;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("report names must be distinct"));
+    let mut invalid_name_args = args[..6].to_vec();
+    invalid_name_args.extend(["--named-report", "../lcov.info", path]);
+    let output = cli("http://127.0.0.1:1", &invalid_name_args).await;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot contain parent directories"));
     std::fs::File::create(&report)
         .unwrap()
         .set_len((30 << 20) + 1)
