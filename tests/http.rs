@@ -181,11 +181,16 @@ async fn coverage_upload_rejects_ambiguous_and_oversized_files_before_http() {
     let output = cli("http://127.0.0.1:1", &named_args).await;
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("report names must be distinct"));
-    let mut invalid_name_args = args[..6].to_vec();
-    invalid_name_args.extend(["--named-report", "../lcov.info", path]);
-    let output = cli("http://127.0.0.1:1", &invalid_name_args).await;
-    assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot contain parent directories"));
+    for (name, message) in [
+        ("../lcov.info", "cannot contain parent directories"),
+        (path, "--named-report NAME must be a relative report name"),
+    ] {
+        let mut invalid_name_args = args[..6].to_vec();
+        invalid_name_args.extend(["--named-report", name, path]);
+        let output = cli("http://127.0.0.1:1", &invalid_name_args).await;
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains(message));
+    }
     std::fs::File::create(&report)
         .unwrap()
         .set_len((30 << 20) + 1)
