@@ -1,6 +1,7 @@
 //! Uploads customer-produced coverage at an explicit tested commit.
 
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 
@@ -30,9 +31,16 @@ pub(crate) struct UploadArgs {
     #[arg(long, value_name = "UUID")]
     repository_id: Uuid,
     /// Report file. Relative paths name reports; absolute paths use the file name.
-    /// Repeat for up to 50 reports with distinct names.
-    #[arg(long = "report", value_name = "FILE", required = true)]
+    /// Repeat for up to 50 reports total, each with a distinct name.
+    #[arg(
+        long = "report",
+        value_name = "FILE",
+        required_unless_present = "named_reports"
+    )]
     reports: Vec<PathBuf>,
+    /// Read FILE and upload it under the relative report name NAME.
+    #[arg(long = "named-report", num_args = 2, value_names = ["NAME", "FILE"])]
+    named_reports: Vec<OsString>,
     /// Print the recorded upload as JSON.
     #[arg(long)]
     json: bool,
@@ -47,14 +55,26 @@ pub(crate) async fn request(args: &UploadArgs) -> anyhow::Result<CoverageUploadR
     {
         bail!("--commit must name the full lowercase 40-character SHA the reports tested");
     }
-    if args.reports.is_empty() || args.reports.len() > 50 {
+    let (named_reports, _) = args.named_reports.as_chunks::<2>();
+    let report_count = args.reports.len() + named_reports.len();
+    if !(1..=50).contains(&report_count) {
         bail!("name between 1 and 50 coverage report files");
     }
-    let mut names = BTreeSet::new();
-    let mut reports = Vec::with_capacity(args.reports.len());
-    let mut remaining = MAX_BODY_BYTES;
+    let mut files = Vec::with_capacity(report_count);
     for path in &args.reports {
-        let name = report_name(path)?;
+        files.push((path.as_path(), report_name(path)?));
+    }
+    for [name, path] in named_reports {
+        let name = Path::new(name);
+        if name.is_absolute() {
+            bail!("--named-report NAME must be a relative report name");
+        }
+        files.push((Path::new(path), report_name(name)?));
+    }
+    let mut names = BTreeSet::new();
+    let mut reports = Vec::with_capacity(report_count);
+    let mut remaining = MAX_BODY_BYTES;
+    for (path, name) in files {
         if !names.insert(name.clone()) {
             bail!("coverage report names must be distinct: {name:?}");
         }

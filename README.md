@@ -127,6 +127,8 @@ proofline --org "$PROOFLINE_ORGANIZATION_ID" coverage upload \
 
 Set `PROOFLINE_TOKEN` to a repository-restricted token with `coverage:write`. The token holder needs current GitHub write access to the repository. Uploads accept LCOV, Cobertura XML, JaCoCo XML, and Go cover profiles. Repeat `--report` for up to 50 UTF-8 files with distinct report names, and the JSON body cannot exceed 30 MiB. Relative paths retain their directories, so `packages/a/lcov.info` and `packages/b/lcov.info` are distinct. Leading `./` is removed, relative paths cannot contain `..`, and absolute paths use only the file name.
 
+Use `--named-report NAME FILE` when files from different locations have the same basename. For example, pass `--named-report api/lcov.info /tmp/api/lcov.info --named-report web/lcov.info /tmp/web/lcov.info` to keep both reports distinct. `NAME` must be a relative report name. The same count, unique-name, and body-size limits apply across both flags.
+
 The command sends the exact 40-character lowercase SHA supplied by CI and does not resolve a branch or run tests. An identical upload returns the recorded report. Upload success records evidence; the server evaluates the coverage check separately.
 
 `proofline export reviews --from 2026-10-01T00:00:00Z --to 2026-10-25T00:00:00Z --format csv` writes one export page to stdout and requires `analytics:read`. The datasets are `reviews`, `findings`, `finding_outcomes`, `finding_validations`, and `spend`. The default format is NDJSON, while CSV repeats its header on every page. The settled horizon and optional next cursor go to stderr. Repeat with `--cursor` and the same window and `--group-by` to continue. A failed page exits nonzero; never treat partial output from several invocations as a complete export.
